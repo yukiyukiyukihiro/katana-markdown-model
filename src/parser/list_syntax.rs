@@ -1,36 +1,40 @@
 use super::line_index::SourceLine;
 
-const TASK_MARKER_WIDTH: usize = 4;
+const MAX_ORDERED_DIGITS: usize = 9;
+const RADIX: usize = 10;
 
-#[derive(Clone)]
-pub(super) struct ListMarker {
+pub(super) struct ListMarker<'a> {
     pub(super) indent: usize,
-    pub(super) marker: String,
+    pub(super) marker: &'a str,
     pub(super) ordered_number: Option<usize>,
     pub(super) body_start: usize,
 }
 
-pub(super) fn list_marker(line: &str) -> Option<ListMarker> {
+pub(super) fn list_marker(line: &str) -> Option<ListMarker<'_>> {
     let indent = leading_spaces(line);
-    let trimmed = &line[indent..];
-    if trimmed.starts_with("- ") {
-        return Some(ListMarker {
-            indent,
-            marker: "-".to_string(),
-            ordered_number: None,
-            body_start: indent + 2,
-        });
-    }
-    let (number, rest) = trimmed.split_once('.')?;
-    if number.is_empty() || !number.chars().all(|it| it.is_ascii_digit()) || !rest.starts_with(' ')
-    {
-        return None;
-    }
+    let (marker, _) = line[indent..].split_once(' ')?;
+    let ordered_number = match marker {
+        "-" => None,
+        _ => Some(ordered_value(marker.strip_suffix('.')?)?),
+    };
     Some(ListMarker {
         indent,
-        marker: format!("{number}."),
-        ordered_number: number.parse().ok(),
-        body_start: indent + number.len() + 2,
+        marker,
+        ordered_number,
+        body_start: indent + marker.len() + 1,
+    })
+}
+
+fn ordered_value(digits: &str) -> Option<usize> {
+    if !(1..=MAX_ORDERED_DIGITS).contains(&digits.len()) {
+        return None;
+    }
+    /* WHY: CommonMark の桁数上限で、32ビット環境でも数値が収まる。 */
+    digits.bytes().try_fold(0, |value, digit| {
+        if !digit.is_ascii_digit() {
+            return None;
+        }
+        Some(value * RADIX + usize::from(digit - b'0'))
     })
 }
 
@@ -60,16 +64,18 @@ pub(super) fn nested_list_end(
 }
 
 pub(super) fn task_and_body(raw: &str) -> (Option<String>, usize) {
-    task_marker(raw)
-        .map(|marker| (Some(marker), TASK_MARKER_WIDTH))
-        .unwrap_or((None, 0))
-}
-
-pub(super) fn task_marker(raw: &str) -> Option<String> {
-    ["[x]", "[ ]", "[-]", "[/]"]
-        .iter()
-        .find(|marker| raw.starts_with(**marker))
-        .map(|marker| (*marker).to_string())
+    for marker in ["[x]", "[ ]", "[-]", "[/]"] {
+        let Some(rest) = raw.strip_prefix(marker) else {
+            continue;
+        };
+        if rest.is_empty() {
+            return (Some(marker.to_owned()), marker.len());
+        }
+        if rest.starts_with([' ', '\t']) {
+            return (Some(marker.to_owned()), marker.len() + 1);
+        }
+    }
+    (None, 0)
 }
 
 fn leading_spaces(line: &str) -> usize {

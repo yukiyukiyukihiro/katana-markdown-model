@@ -25,9 +25,9 @@ Publishing to crates.io requires the `CARGO_REGISTRY_TOKEN` GitHub secret.
 ```bash
 cd /Users/hiroyuki_furuno/works/private/katana-markdown-model
 gh secret set CARGO_REGISTRY_TOKEN \
-  --repo HiroyukiFuruno/katana-markdown-model \
+  --repo yukiyukiyukihiro/katana-markdown-model \
   --body "<crates.io token>"
-gh secret list --repo HiroyukiFuruno/katana-markdown-model | rg '^CARGO_REGISTRY_TOKEN'
+gh secret list --repo yukiyukiyukihiro/katana-markdown-model | rg '^CARGO_REGISTRY_TOKEN'
 ```
 
 ## Pre-Merge Checks
@@ -72,7 +72,7 @@ git pull --ff-only origin master
 just release-check
 cargo publish --locked
 gh release create vX.Y.Z \
-  --repo HiroyukiFuruno/katana-markdown-model \
+  --repo yukiyukiyukihiro/katana-markdown-model \
   --target master \
   --title "vX.Y.Z" \
   --notes-file docs/release-notes/vX.Y.Z.md
@@ -90,7 +90,7 @@ Do not reuse a version that has already been published to crates.io.
 
 ```bash
 cd /Users/hiroyuki_furuno/works/private/katana-markdown-model
-gh release view vX.Y.Z --repo HiroyukiFuruno/katana-markdown-model
+gh release view vX.Y.Z --repo yukiyukiyukihiro/katana-markdown-model
 cargo search katana-markdown-model --limit 1
 cargo info katana-markdown-model@X.Y.Z
 ```

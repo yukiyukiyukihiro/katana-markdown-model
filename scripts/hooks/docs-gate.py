@@ -33,7 +33,10 @@ def changed(diff_args):
 def range_docs(base, head):
     # Every newly introduced commit must itself modify README only.  Net
     # diff alone could hide a code change followed by a revert.
-    git("merge-base", "--is-ancestor", base, head)
+    ancestor = subprocess.run(["git", "merge-base", "--is-ancestor", base, head])
+    if ancestor.returncode == 1:
+        return False
+    ancestor.check_returncode()
     commits = git("rev-list", "--reverse", f"{base}..{head}").decode().splitlines()
     if not commits or not changed([base, head]):
         return False
@@ -175,8 +178,9 @@ def main():
         sys.stdin = io.StringIO(lines)
     try:
         checks = scope(mode, args)
-    except (ValueError, OSError, subprocess.CalledProcessError):
-        checks = None
+    except (ValueError, OSError, subprocess.CalledProcessError) as exc:
+        print(f"Scope check failed: {exc}", file=sys.stderr)
+        return 1
     if not checks:
         print("full")
         return 0

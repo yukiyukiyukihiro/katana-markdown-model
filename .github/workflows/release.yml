@@ -39,6 +39,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
@@ -51,7 +62,7 @@ jobs:
           shared-key: release-ubuntu-stable
 
       - name: Install just
-        uses: taiki-e/install-action@09c9a90413186d3ef2b34fb38ffaf131655e6d2a # just
+        uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
         with:
           tool: just
 
@@ -94,9 +105,14 @@ jobs:
           fi
 
           should_publish="${publish_crate}"
-          if [[ "${publish_crate}" == "true" ]] && gh release view "$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release ${version} already exists; skipping publication."
-            should_publish="false"
+          if [[ "$publish_crate" == "true" ]]; then
+            tags="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')"
+            while IFS= read -r tag; do
+              if [[ "$tag" == "$version" ]]; then
+                echo "Release $version already exists; skipping publication."
+                should_publish="false"
+              fi
+            done <<< "$tags"
           fi
 
           {
@@ -149,4 +165,4 @@ jobs:
           scripts/release/cleanup-after-release.sh \
             --default-branch master \
             --version "${{ steps.release_target.outputs.version }}" \
-            --apply
+            --local-only --apply

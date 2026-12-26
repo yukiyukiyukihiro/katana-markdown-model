@@ -6,29 +6,30 @@ fn repository_ast_lint() {
 #[test]
 fn shared_ast_gate_detects_file_and_function_length() {
     use katana_ast_lint::KatanaAstLint;
-    use katana_ast_lint::config::{KalConfig, RuleConfig};
+    use katana_ast_lint::config::KalConfig;
 
     let fixture = tempfile::tempdir().unwrap();
+    let tests = fixture.path().join("tests");
+    std::fs::create_dir(&tests).unwrap();
+    for count in [200, 201] {
+        let source = format!("#[cfg(test)]\nmod cases {{\n{}}}\n", "\n".repeat(count - 3));
+        std::fs::write(tests.join(format!("case_{count}.rs")), source).unwrap();
+    }
     std::fs::write(
         fixture.path().join("source.rs"),
-        "#[cfg(test)]\nmod tests;\nfn long() {\n\n}\nfn after_tests() {}\n",
+        format!("fn long() {{\n{}}}\n", "\n".repeat(30)),
     )
     .unwrap();
-    let mut config = KalConfig {
+    let config = KalConfig {
         source_roots: vec![fixture.path().to_path_buf()],
         ..Default::default()
     };
-    for (rule, threshold) in [("file-length", 3), ("function-length", 1)] {
-        config.rules.insert(
-            rule.to_string(),
-            RuleConfig {
-                threshold: Some(threshold),
-                ..RuleConfig::default()
-            },
-        );
-    }
     let violations = KatanaAstLint::with_config(config).violations();
     assert_eq!(violations.len(), 2);
-    assert!(violations.iter().any(|v| v.message.contains("current: 4")));
+    assert!(
+        violations
+            .iter()
+            .any(|v| v.file.ends_with("case_201.rs") && v.message.contains("current: 201"))
+    );
     assert!(violations.iter().any(|v| v.message.contains("`long`")));
 }

@@ -1,4 +1,4 @@
-"""変更対象の実装ファイルが200行以内であることを検査する。"""
+"""保守対象の実装ファイルが200行以内であることを検査する。"""
 import argparse
 import os
 from pathlib import Path
@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 LIMIT = 200
-EXTENSIONS = {".rs", ".py", ".sh", ".bash", ".ps1", ".js", ".ts", ".tsx", ".jsx", ".just", ".html", ".css"}
+EXTENSIONS = {".rs", ".py", ".sh", ".bash", ".ps1", ".js", ".ts", ".tsx", ".jsx", ".just", ".html", ".css", ".mjs", ".cjs", ".zsh", ".mts", ".cts", ".rb", ".pyi"}
 
 
 def git(*args: str) -> bytes:

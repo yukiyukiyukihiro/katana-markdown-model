@@ -6,9 +6,9 @@ fmt:
 fmt-check:
     {{CARGO}} fmt --all -- --check
 
-# Enforce the shared 200-line implementation limit on changed worktree files
+# Enforce the shared 200-line implementation limit on all maintained files
 file-length:
-    python3 scripts/hooks/file_length.py --worktree
+    python3 scripts/hooks/file_length.py --all
 
 # Run Clippy with zero warnings
 lint:
@@ -24,7 +24,7 @@ test:
 
 # Validate active OpenSpec changes
 openspec-check:
-    @for change_dir in openspec/changes/*; do \
+    @set -e; for change_dir in openspec/changes/*; do \
         [ -d "$change_dir" ] || continue; \
         change="$(basename "$change_dir")"; \
         [ "$change" = "archive" ] && continue; \
@@ -35,6 +35,7 @@ openspec-check:
 contract-checks:
     bash scripts/hooks/test-validate-issue-and-dependency-contract.sh
     python3 scripts/hooks/test_file_length.py
+    python3 scripts/release/test-git-contracts.py -q
     bash scripts/release/test-cleanup-after-release.sh
     just harness-contract-check
 

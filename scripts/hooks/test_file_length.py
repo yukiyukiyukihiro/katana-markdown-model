@@ -37,6 +37,18 @@ class FileLengthTest(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertIn("src/long.rs: 201 lines", result.stderr)
 
+    def test_all_checks_existing_tests_and_scripts(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            for name in ["tests/fixture.rs", "scripts/verify.sh", "tools/manual.js"]:
+                file = root / name
+                file.parent.mkdir()
+                file.write_text("x\n" * 201)
+            result = subprocess.run([sys.executable, str(GUARD), "--all"], cwd=root, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(result.stderr.count("201 lines"), 3)
+
     def test_exact_limit_passes(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

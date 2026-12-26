@@ -1,11 +1,11 @@
 [package]
 name = "katana-markdown-model"
-version = "0.2.5"
+version = "0.2.6"
 edition = "2024"
 rust-version = "1.95.0"
 license = "MIT"
 description = "Renderer-neutral Markdown document model for the KatanA ecosystem"
-repository = "https://github.com/HiroyukiFuruno/katana-markdown-model"
+repository = "https://github.com/yukiyukiyukihiro/katana-markdown-model"
 readme = "README.md"
 keywords = ["katana", "markdown", "document-model", "metadata"]
 categories = ["parser-implementations"]
@@ -23,8 +23,8 @@ path = "src/lib.rs"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
-thiserror = "2.0.21"
+thiserror = "2.0.24"
 
 [dev-dependencies]
-katana-ast-lint = "0.6.0"
+katana-ast-lint = "0.7.0"
 tempfile = "3.27.0"

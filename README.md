@@ -14,8 +14,8 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
-  <a href="https://github.com/HiroyukiFuruno/katana-markdown-model/actions/workflows/test-and-build.yml"><img src="https://github.com/HiroyukiFuruno/katana-markdown-model/actions/workflows/test-and-build.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/HiroyukiFuruno/katana-markdown-model/releases/latest"><img src="https://img.shields.io/github/v/release/HiroyukiFuruno/katana-markdown-model" alt="Latest Release"></a>
+  <a href="https://github.com/yukiyukiyukihiro/katana-markdown-model/actions/workflows/test-and-build.yml"><img src="https://github.com/yukiyukiyukihiro/katana-markdown-model/actions/workflows/test-and-build.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/yukiyukiyukihiro/katana-markdown-model/releases/latest"><img src="https://img.shields.io/github/v/release/yukiyukiyukihiro/katana-markdown-model" alt="Latest Release"></a>
   <a href="https://crates.io/crates/katana-markdown-model"><img src="https://img.shields.io/crates/v/katana-markdown-model.svg" alt="crates.io"></a>
 </p>
 

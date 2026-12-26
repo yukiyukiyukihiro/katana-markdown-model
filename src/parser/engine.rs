@@ -1,6 +1,7 @@
 use super::block::BlockParser;
 use super::inline::InlineParser;
 use super::line_index::{LineIndex, SourceLine};
+use super::list_syntax::list_marker;
 use super::quote::BlockQuoteParser;
 use crate::{
     KmmDocument, KmmError, KmmNode, KmmNodeKind, MarkdownInput, SourceSpan, TextFingerprint,
@@ -100,7 +101,7 @@ impl<'a> ParserCursor<'a> {
         if self.is_description_start() {
             return self.description_list();
         }
-        if BlockParser::unordered_list_line(line) || BlockParser::ordered_list_line(line) {
+        if list_marker(line).is_some() {
             return self.list();
         }
         if line.trim() == "---" {

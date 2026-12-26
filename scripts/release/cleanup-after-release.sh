@@ -6,6 +6,7 @@ REMOTE_NAME="${KATANA_REMOTE:-origin}"
 TARGET_VERSION="${KATANA_RELEASE_VERSION:-}"
 apply_changes=0
 skip_pull=0
+local_only=0
 
 usage() {
   cat <<'EOF'
@@ -17,6 +18,7 @@ Options:
   --version <vX.Y.Z>        Verify the GitHub Release exists before cleanup.
   --apply                   Execute deletion (omit for dry-run).
   --skip-pull               Skip pull --ff-only (for offline/manual testing).
+  --local-only              Leave remote branches untouched.
   --help                    Show this help.
 EOF
 }
@@ -43,6 +45,10 @@ while [[ $# -gt 0 ]]; do
       skip_pull=1
       shift
       ;;
+    --local-only)
+      local_only=1
+      shift
+      ;;
     --help)
       usage
       exit 0
@@ -63,106 +69,30 @@ require_release() {
     echo "gh is required to verify release existence when --version is set." >&2
     exit 1
   fi
-  if ! gh release view "${TARGET_VERSION}" --repo "${GITHUB_REPOSITORY:-HiroyukiFuruno/katana-markdown-model}" >/dev/null 2>&1; then
-    echo "Release ${TARGET_VERSION} does not exist yet; aborting cleanup." >&2
+  if ! gh release view "${TARGET_VERSION}" --repo "${GITHUB_REPOSITORY:-yukiyukiyukihiro/katana-markdown-model}" >/dev/null 2>&1; then
+    echo "Release ${TARGET_VERSION} could not be verified; aborting cleanup." >&2
     exit 1
   fi
 }
 
-is_merged_into_default() {
-  local candidate="$1"
-  if git merge-base --is-ancestor "${candidate}" "${DEFAULT_BRANCH}" 2>/dev/null; then
-    return 0
-  fi
-  return 1
-}
+script_dir="$(cd "$(dirname "$0")" && pwd)"
+source "$script_dir/cleanup-inventory.sh"
 
-current_ref="$(git symbolic-ref --short HEAD 2>/dev/null || true)"
-if [[ -z "${current_ref}" ]]; then
-  echo "Detached HEAD; release cleanup requires a branch checkout." >&2
-  exit 1
-fi
-
+current_ref="$(git symbolic-ref --short HEAD)"
 require_release
-
-if ! git switch "$DEFAULT_BRANCH" >/dev/null 2>&1; then
-  echo "Failed to switch to ${DEFAULT_BRANCH} before cleanup." >&2
-  exit 1
-fi
-
+ensure_clean
+git switch "$DEFAULT_BRANCH"
 if (( skip_pull == 0 )); then
-  if ! git pull --ff-only "${REMOTE_NAME}" "${DEFAULT_BRANCH}"; then
-    echo "Failed to refresh ${DEFAULT_BRANCH} from ${REMOTE_NAME} with --ff-only." >&2
-    exit 1
-  fi
-else
-  echo "Skipping pull --ff-only because --skip-pull was requested."
+  git pull --ff-only "$REMOTE_NAME" "$DEFAULT_BRANCH"
 fi
-
-if [[ -n "$(git status --porcelain)" ]]; then
-  echo "Refusing cleanup with dirty working tree on ${DEFAULT_BRANCH}." >&2
-  exit 1
-fi
-
-default_repo_branch="$(git symbolic-ref --short "refs/remotes/${REMOTE_NAME}/HEAD" 2>/dev/null || true)"
-if [[ -n "$default_repo_branch" ]]; then
-  default_repo_branch="${default_repo_branch#refs/remotes/$REMOTE_NAME/}"
-  if [[ "$default_repo_branch" != "$DEFAULT_BRANCH" ]]; then
-    echo "Remote ${REMOTE_NAME} default branch is ${default_repo_branch}, expected ${DEFAULT_BRANCH}." >&2
-    echo "Release cleanup will continue with ${DEFAULT_BRANCH}."
-  fi
-fi
-
-declare -A release_worktree_paths=()
-declare -A release_worktree_targets=()
-current_worktree="$(git rev-parse --show-toplevel)"
-worktree_path=""
-worktree_branch=""
-while IFS= read -r line; do
-  case "$line" in
-    worktree\ *)
-      if [[ -n "$worktree_path" && "$worktree_branch" == refs/heads/release/* ]]; then
-        branch_name="${worktree_branch#refs/heads/}"
-        release_worktree_paths["$branch_name"]="${worktree_path}"
-      fi
-      worktree_path="${line#worktree }"
-      worktree_branch=""
-      ;;
-    branch\ refs/heads/*)
-      worktree_branch="${line#branch }"
-      ;;
-  esac
-done < <(git worktree list --porcelain)
-if [[ -n "$worktree_path" && "$worktree_branch" == refs/heads/release/* ]]; then
-  branch_name="${worktree_branch#refs/heads/}"
-  release_worktree_paths["$branch_name"]="${worktree_path}"
-fi
-
-for release_branch in "${!release_worktree_paths[@]}"; do
-  if [[ "${release_worktree_paths[$release_branch]}" == "${current_worktree}" ]]; then
-    continue
-  fi
-  if ! is_merged_into_default "$release_branch"; then
-    continue
-  fi
-  release_worktree_targets["$release_branch"]=1
-done
+ensure_clean
+check_remote_default
 
 delete_local_branches=()
 delete_remote_branches=()
-while IFS= read -r branch_ref; do
-  branch_name="${branch_ref#refs/remotes/${REMOTE_NAME}/}"
-  [[ -z "$branch_name" ]] && continue
-  [[ "$branch_name" == "$DEFAULT_BRANCH" ]] && continue
-  if ! git merge-base --is-ancestor "${branch_ref}" "refs/remotes/${REMOTE_NAME}/${DEFAULT_BRANCH}" 2>/dev/null; then
-    continue
-  fi
-  if git show-ref --verify --quiet "refs/heads/${branch_name}"; then
-    continue
-  fi
-  delete_remote_branches+=("$branch_name")
-done < <(git for-each-ref --format='%(refname)' "refs/remotes/${REMOTE_NAME}/release/*" || true)
-
+delete_worktrees=()
+collect_worktrees
+collect_branches
 if (( ${#delete_remote_branches[@]} == 0 )); then
   echo "No remote release branches to clean."
 else
@@ -176,31 +106,14 @@ else
   done
 fi
 
-for branch_name in "${!release_worktree_targets[@]}"; do
-  path="${release_worktree_paths["$branch_name"]}"
-  if [[ "${path}" == "${current_worktree}" ]]; then
-    continue
-  fi
+for path in "${delete_worktrees[@]}"; do
   if (( apply_changes == 1 )); then
-    git worktree remove "${path}"
-    echo "Deleted worktree: ${path}"
+    git worktree remove "$path"
+    echo "Deleted worktree: $path"
   else
-    echo "[dry-run] would delete worktree: ${path}"
+    echo "[dry-run] would delete worktree: $path"
   fi
 done
-
-while IFS= read -r branch; do
-  if [[ -z "$branch" ]]; then
-    continue
-  fi
-  if [[ "$branch" == "$DEFAULT_BRANCH" || "$branch" == "$current_ref" ]]; then
-    continue
-  fi
-  if ! is_merged_into_default "$branch"; then
-    continue
-  fi
-  delete_local_branches+=("$branch")
-done < <(git branch --list --format='%(refname:short)' 'release/*' 2>/dev/null || true)
 
 if (( ${#delete_local_branches[@]} == 0 )); then
   echo "No local release branches to clean."

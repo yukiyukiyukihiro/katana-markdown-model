@@ -15,7 +15,7 @@
 
 ## AST Lint
 
-KMM uses `katana-ast-lint` as the shared quality gate. The repository entry point is the one-line KAL runner in `tests/repository_ast_lint.rs`.
+KMM uses `katana-ast-lint` as the shared quality gate. The repository entry point is the KAL runner and boundary test in `tests/repository_ast_lint.rs`.
 
 KMM must not introduce a separate local lint baseline to avoid the shared rules.
 
@@ -37,8 +37,8 @@ If a required check name changes, update GitHub branch protection for `master` i
 
 ## Release Readiness
 
-KMM has a release-readiness preflight and a manual `release` workflow for the actual publication step. Keep `just release-check` green locally. It runs `just check`, `cargo package --locked --allow-dirty`, and `cargo publish --dry-run --locked --allow-dirty`.
+KMM has a release-readiness preflight and a release workflow triggered by a release commit on master. Keep `just release-check` green locally. It runs `just check`, `cargo package --locked --allow-dirty`, and `cargo publish --dry-run --locked --allow-dirty`.
 
 `just release-check` and the `preflight` workflow must stay aligned. KMM is library-only, so npm, PyPI, Homebrew, binary artifact, MCPB, and editor extension release checks are out of scope unless a later OpenSpec changes that boundary.
 
-`CARGO_REGISTRY_TOKEN` must be registered as a GitHub secret before publication. The release workflow must be dispatched from `master`.
+`CARGO_REGISTRY_TOKEN` must be registered as a GitHub secret before publication. Use manual dispatch from master only for recovery after checking the publication state.

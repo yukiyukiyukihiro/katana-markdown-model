@@ -74,16 +74,4 @@ impl BlockParser {
             })
             .collect()
     }
-
-    pub(crate) fn unordered_list_line(line: &str) -> bool {
-        line.trim_start().starts_with("- ")
-    }
-
-    pub(crate) fn ordered_list_line(line: &str) -> bool {
-        let trimmed = line.trim_start();
-        let Some((number, rest)) = trimmed.split_once('.') else {
-            return false;
-        };
-        !number.is_empty() && number.chars().all(|it| it.is_ascii_digit()) && rest.starts_with(' ')
-    }
 }
