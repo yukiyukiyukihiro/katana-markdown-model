@@ -33,14 +33,14 @@ def run_isolated(command, cwd, env, *, prefix="dev-cargo-"):
     if not ps or not lsof:
         raise SystemExit("dev-cargo requires ps and lsof for temporary output cleanup")
     # guard が転送した中断も、Cargo と同じグループの子孫まで届ける。
-    child = None
+    group = None
     interrupted = []
 
     def forward(number, _frame):
         interrupted.append(number)
-        if child is not None and child.returncode is None:
+        if group is not None:
             try:
-                os.killpg(child.pid, number)
+                os.killpg(group, number)
             except ProcessLookupError:
                 pass
 
@@ -55,12 +55,15 @@ def run_isolated(command, cwd, env, *, prefix="dev-cargo-"):
         except OSError:
             directory.rmdir()
             raise
+        # リーダーの終了後も、子孫が残っている間はグループ単位で中断する。
+        group = child.pid
         if interrupted:
             forward(interrupted.pop(0), None)
         status = child.wait()
         # Cargo 本体の終了後も build.rs やテストが処理を続ける場合がある。
-        while live_group(child.pid, ps):
+        while live_group(group, ps):
             time.sleep(0.05)
+        group = None
         if status < 0:
             status = 128 - status
         current = directory.lstat()

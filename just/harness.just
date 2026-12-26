@@ -9,4 +9,5 @@ harness-up *args:
 
 # Automatically exercise concurrent, failed, and interrupted harness runs.
 harness-contract-check:
+    python3 scripts/test_cargo_scope.py -q
     bash scripts/manual-harness/test-contract.sh
