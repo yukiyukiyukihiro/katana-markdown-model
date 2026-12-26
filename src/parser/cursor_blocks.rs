@@ -1,6 +1,7 @@
 use super::block::BlockParser;
 use super::engine::ParserCursor;
 use super::list::ListBlockParser;
+use super::list_syntax::list_marker;
 use super::table::TableParser;
 use crate::{FootnoteDefinitionNode, KmmNodeKind};
 
@@ -150,7 +151,7 @@ impl ParserCursor<'_> {
     }
 
     fn belongs_to_list_block(&self, text: &str) -> bool {
-        if BlockParser::unordered_list_line(text) || BlockParser::ordered_list_line(text) {
+        if list_marker(text).is_some() {
             return true;
         }
         if text.trim().is_empty() {

@@ -2,6 +2,7 @@ use super::block::BlockParser;
 use super::inline::InlineParser;
 use super::line_index::{LineIndex, SourceLine};
 use super::list::ListBlockParser;
+use super::list_syntax::list_marker;
 use crate::{KmmNode, KmmNodeKind, SourceSpan};
 
 pub(crate) struct BlockQuoteParser<'a> {
@@ -34,9 +35,7 @@ impl<'a> BlockQuoteParser<'a> {
                 offset = next;
                 continue;
             }
-            if BlockParser::unordered_list_line(&lines[offset].text)
-                || BlockParser::ordered_list_line(&lines[offset].text)
-            {
+            if list_marker(&lines[offset].text).is_some() {
                 let end = self.list_end(&lines, offset + 1);
                 children.push(self.list_child(&lines[offset..end], children.len()));
                 offset = end;
@@ -133,9 +132,7 @@ impl<'a> BlockQuoteParser<'a> {
             .position(|line| {
                 line.text.trim().is_empty()
                     || line.text.trim_start().starts_with("```")
-                    || !(BlockParser::unordered_list_line(&line.text)
-                        || BlockParser::ordered_list_line(&line.text)
-                        || line.text.starts_with("  "))
+                    || !(list_marker(&line.text).is_some() || line.text.starts_with("  "))
             })
             .map(|relative| start + relative)
             .unwrap_or(lines.len())

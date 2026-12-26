@@ -45,6 +45,9 @@ class ScopeTest(unittest.TestCase):
         self.git("commit", "-qm", "change")
         return self.git("rev-parse", "HEAD").strip()
 
+    def test_missing_commit_cannot_grant_a_successful_scope(self):
+        self.gate("ci", "a" * 40, self.base, "docs", expected=1)
+
     def test_docs_staged_ci_pushed(self):
         self.docs()
         self.assertEqual("docs", self.gate("staged"))

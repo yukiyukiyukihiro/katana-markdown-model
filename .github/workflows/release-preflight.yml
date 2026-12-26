@@ -22,6 +22,11 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+
       - name: Verify README scope contract
         shell: bash
         run: python3 scripts/hooks/test-docs-gate.py -q
@@ -43,6 +48,13 @@ jobs:
           scope="${scope%$'\r'}"
           echo "kind=$scope" >> "$GITHUB_OUTPUT"
 
+      - name: Set up Node.js
+        if: steps.scope.outputs.kind != 'docs'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+
       - name: Install Rust toolchain
         if: steps.scope.outputs.kind != 'docs'
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
@@ -58,7 +70,7 @@ jobs:
 
       - name: Install just
         if: steps.scope.outputs.kind != 'docs'
-        uses: taiki-e/install-action@09c9a90413186d3ef2b34fb38ffaf131655e6d2a # just
+        uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
         with:
           tool: just
 

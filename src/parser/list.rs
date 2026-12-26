@@ -2,7 +2,7 @@ use super::block::BlockParser;
 use super::inline::InlineParser;
 use super::line_index::{LineIndex, SourceLine};
 use super::list_syntax::{
-    ListMarker, list_marker, nested_list_end, next_item_offset, task_and_body, task_marker,
+    ListMarker, list_marker, nested_list_end, next_item_offset, task_and_body,
 };
 use crate::{KmmNode, KmmNodeKind, ListItemNode, ListNode, SourceSpan};
 
@@ -17,15 +17,14 @@ impl<'a> ListBlockParser<'a> {
     }
 
     pub(crate) fn parse(&self, lines: &[SourceLine]) -> ListNode {
+        let items = self.items(lines);
         ListNode {
-            ordered: lines
+            ordered: items.iter().any(|item| item.ordered_number.is_some()),
+            task_markers: items
                 .iter()
-                .any(|line| BlockParser::ordered_list_line(&line.text)),
-            task_markers: lines
-                .iter()
-                .filter_map(|line| task_marker(line.text.trim_start()))
+                .filter_map(|item| item.task_marker.clone())
                 .collect(),
-            items: self.items(lines),
+            items,
         }
     }
 
@@ -51,13 +50,13 @@ impl<'a> ListBlockParser<'a> {
         items
     }
 
-    fn item(&self, lines: &[SourceLine], marker: ListMarker) -> ListItemNode {
+    fn item(&self, lines: &[SourceLine], marker: ListMarker<'_>) -> ListItemNode {
         let first = &lines[0];
         let (task, body_start) = task_and_body(&first.text[marker.body_start..]);
         let body_offset = marker.body_start + body_start;
         let body_text = first.text[body_offset..].to_string();
         ListItemNode {
-            marker: marker.marker,
+            marker: marker.marker.to_owned(),
             ordered_number: marker.ordered_number,
             task_marker: task,
             body: self.inline_body(first, body_offset, &body_text),

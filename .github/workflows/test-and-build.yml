@@ -30,6 +30,11 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+
       - name: Verify README scope contract
         shell: bash
         run: python3 scripts/hooks/test-docs-gate.py -q
@@ -51,6 +56,13 @@ jobs:
           scope="${scope%$'\r'}"
           echo "kind=$scope" >> "$GITHUB_OUTPUT"
 
+      - name: Set up Node.js
+        if: steps.scope.outputs.kind != 'docs'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+
       - name: Install Rust toolchain
         if: steps.scope.outputs.kind != 'docs'
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
@@ -66,7 +78,7 @@ jobs:
 
       - name: Install just
         if: steps.scope.outputs.kind != 'docs' && runner.os != 'Windows'
-        uses: taiki-e/install-action@09c9a90413186d3ef2b34fb38ffaf131655e6d2a # just
+        uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
         with:
           tool: just
 
@@ -75,8 +87,8 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $version = '1.59.0'
-          $sha256 = '9c5463e2d0974e31bee71346aa5cbf19167de1585a4abc1bae7b3b04604ea9c0'
+          $version = '1.60.0'
+          $sha256 = 'a23fd42ff359286f4e5144c95d577c5dcda5f8ad4087c0c57ed03178c71adec0'
           $root = Join-Path $env:RUNNER_TEMP "just-$([Guid]::NewGuid())"
           $archive = Join-Path $root 'just.zip'
           $extract = Join-Path $root 'extract'
@@ -122,4 +134,5 @@ jobs:
         run: |
           python3 scripts/hooks/file_length.py --base "$BASE_SHA"
           python3 scripts/hooks/test_file_length.py
+          python3 scripts/release/test-git-contracts.py -q
           just harness-contract-check

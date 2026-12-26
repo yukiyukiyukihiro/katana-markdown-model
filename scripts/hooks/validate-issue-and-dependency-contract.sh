@@ -7,40 +7,31 @@ if ! command -v git >/dev/null 2>&1; then
 fi
 
 DEFAULT_BRANCH="${KATANA_DEFAULT_BRANCH:-master}"
-ORIGIN_REF="$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null || true)"
-if [[ -n "$ORIGIN_REF" ]]; then
+if ORIGIN_REF="$(git symbolic-ref -q refs/remotes/origin/HEAD)"; then
   DEFAULT_BRANCH="${ORIGIN_REF#refs/remotes/origin/}"
+else
+  status=$?
+  if (( status != 1 )); then exit "$status"; fi
 fi
 
-current_branch="$(git rev-parse --abbrev-ref HEAD)"
-if [[ "$current_branch" == "$DEFAULT_BRANCH" || "$current_branch" == "HEAD" || -z "$current_branch" ]]; then
-  exit 0
-fi
+current_branch="$(git symbolic-ref --short HEAD)"
+if [[ "$current_branch" == "$DEFAULT_BRANCH" ]]; then exit 0; fi
 
-base_ref="$(git rev-parse "${current_branch}@{upstream}" 2>/dev/null || true)"
+base_ref="$(git for-each-ref --format='%(upstream)' "refs/heads/$current_branch")"
 if [[ -z "$base_ref" ]]; then
-  base_ref="origin/${DEFAULT_BRANCH}"
+  base_ref="refs/remotes/origin/$DEFAULT_BRANCH"
 fi
-if ! git rev-parse --verify "$base_ref" >/dev/null 2>&1; then
-  base_ref="$(git merge-base "${current_branch}" "origin/${DEFAULT_BRANCH}" 2>/dev/null || true)"
-fi
-if [[ -z "$base_ref" ]]; then
-  if git rev-parse "${current_branch}^" >/dev/null 2>&1; then
-    base_ref="$(git rev-parse "${current_branch}^")"
-  else
-    echo "No comparison base found for branch ${current_branch}."
-    echo "Skipping issue/dependency contract checks."
-    exit 0
-  fi
-fi
-
+git rev-parse --verify "$base_ref^{commit}" >/dev/null
+range="$base_ref..HEAD"
+commits="$(git rev-list --no-merges "$range")"
 commits_without_issue=()
 while IFS= read -r commit; do
+  [[ -n "$commit" ]] || continue
   message="$(git log -n 1 --format=%B "$commit")"
-  if ! grep -Eq "#[0-9]+" <<< "$message"; then
-    commits_without_issue+=("$(git rev-parse --short "$commit")")
+  if [[ ! "$message" =~ \#[0-9]+ ]]; then
+    commits_without_issue+=("$commit")
   fi
-done < <(git rev-list --no-merges "${base_ref}..${current_branch}")
+done <<< "$commits"
 
 if (( ${#commits_without_issue[@]} > 0 )); then
   echo "The following commits do not contain an issue reference (e.g. #12):" >&2
@@ -48,13 +39,13 @@ if (( ${#commits_without_issue[@]} > 0 )); then
   exit 1
 fi
 
-mapfile -t changed_files < <(git diff --name-only "${base_ref}..${current_branch}")
+changed_files="$(git diff --name-only "$range")"
 
 has_manifest_update=false
 has_lock_update=false
 has_evidence_update=false
 
-for file in "${changed_files[@]}"; do
+while IFS= read -r file; do
   case "$file" in
     Cargo.toml|*/Cargo.toml)
       has_manifest_update=true
@@ -66,7 +57,7 @@ for file in "${changed_files[@]}"; do
       has_evidence_update=true
       ;;
   esac
-done
+done <<< "$changed_files"
 
 if [[ "$has_manifest_update" == true ]]; then
   if [[ "$has_lock_update" != true ]]; then
