@@ -4,6 +4,7 @@ Issue: #46
 
 ## Updates
 
+- `katana-ast-lint` 0.7.0 -> 0.7.1 (development only, published on crates.io)
 - `thiserror` 2.0.24 -> 2.0.27
 - `taiki-e/install-action` pinned release 2.91.10 -> 2.91.12 in the three CI workflows
 

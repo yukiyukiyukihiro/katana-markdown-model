@@ -26,5 +26,5 @@ sha2 = "0.11.3"
 thiserror = "2.0.27"
 
 [dev-dependencies]
-katana-ast-lint = "0.7.0"
+katana-ast-lint = "0.7.1"
 tempfile = "3.27.0"
