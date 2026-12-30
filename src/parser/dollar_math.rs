@@ -18,7 +18,7 @@ impl ParserCursor<'_> {
                 self.line += 1;
                 break;
             }
-            expression.push(self.current().text.clone());
+            expression.push(self.current().text);
             self.line += 1;
         }
         KmmNodeKind::DollarMathBlock(DollarMathBlockNode {

@@ -6,7 +6,11 @@ import subprocess
 import sys
 
 LIMIT = 200
-EXTENSIONS = {".rs", ".py", ".sh", ".bash", ".ps1", ".js", ".ts", ".tsx", ".jsx", ".just", ".html", ".css", ".mjs", ".cjs", ".zsh", ".mts", ".cts", ".rb", ".pyi"}
+EXTENSIONS = {
+    ".rs", ".py", ".pyi", ".rb", ".sh", ".bash", ".zsh", ".ps1", ".just",
+    ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx",
+    ".html", ".css", ".yml", ".yaml",
+}
 
 
 def git(*args: str) -> bytes:

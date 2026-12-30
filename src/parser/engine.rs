@@ -21,7 +21,7 @@ impl MarkdownParser {
             return Err(KmmError::EmptySource);
         }
         let index = LineIndex::new(&content);
-        let mut cursor = ParserCursor::new(&content, &index);
+        let mut cursor = ParserCursor::new(&index);
         Ok(KmmDocument {
             path,
             fingerprint: TextFingerprint::for_text(&content),
@@ -31,16 +31,14 @@ impl MarkdownParser {
 }
 
 pub(super) struct ParserCursor<'a> {
-    pub(super) source: &'a str,
-    pub(super) index: &'a LineIndex,
+    pub(super) index: &'a LineIndex<'a>,
     pub(super) line: usize,
     ordinals: HashMap<&'static str, usize>,
 }
 
 impl<'a> ParserCursor<'a> {
-    fn new(source: &'a str, index: &'a LineIndex) -> Self {
+    fn new(index: &'a LineIndex<'a>) -> Self {
         Self {
-            source,
             index,
             line: 0,
             ordinals: HashMap::new(),
@@ -62,7 +60,7 @@ impl<'a> ParserCursor<'a> {
     fn parse_node(&mut self) -> KmmNode {
         let start = self.line;
         let kind = self.node_kind();
-        let span = self.span(start);
+        let span = self.index.source_span(start, self.line);
         let children = self.inline_children(&kind, &span);
         let mut node = self.node(kind, span);
         node.children = children;
@@ -70,7 +68,7 @@ impl<'a> ParserCursor<'a> {
     }
 
     fn node_kind(&mut self) -> KmmNodeKind {
-        let line = self.current().text.as_str();
+        let line = self.current().text;
         if let Some(kind) = BlockParser::heading(line) {
             self.line += 1;
             return kind;
@@ -91,7 +89,7 @@ impl<'a> ParserCursor<'a> {
     }
 
     fn collection_or_paragraph(&mut self) -> KmmNodeKind {
-        let line = self.current().text.as_str();
+        let line = self.current().text;
         if self.is_table_start() {
             return self.table();
         }
@@ -118,12 +116,7 @@ impl<'a> ParserCursor<'a> {
             .entry(label)
             .and_modify(|it| *it += 1)
             .or_insert(0);
-        let raw = span.raw.text.clone();
-        KmmNode::new(kind, &raw, ordinal, span)
-    }
-
-    fn span(&self, start: usize) -> SourceSpan {
-        self.index.source_span(self.source, start, self.line)
+        KmmNode::new(kind, ordinal, span)
     }
 
     fn inline_children(&self, kind: &KmmNodeKind, span: &SourceSpan) -> Vec<KmmNode> {
@@ -132,7 +125,7 @@ impl<'a> ParserCursor<'a> {
                 let base = span.byte_range.start;
                 InlineParser::nodes(&span.raw.text, |start, end| {
                     self.index
-                        .source_span_for_byte_range(self.source, base + start, base + end)
+                        .source_span_for_byte_range(base + start, base + end)
                 })
             }
             KmmNodeKind::FootnoteDefinition(definition) => {
@@ -141,26 +134,20 @@ impl<'a> ParserCursor<'a> {
                 };
                 InlineParser::nodes(&definition.text, |start, end| {
                     self.index.source_span_for_byte_range(
-                        self.source,
                         span.byte_range.start + body_start + start,
                         span.byte_range.start + body_start + end,
                     )
                 })
             }
             KmmNodeKind::BlockQuote | KmmNodeKind::Alert { .. } => {
-                BlockQuoteParser::new(self.source, self.index, span).children()
+                BlockQuoteParser::new(self.index, span).children()
             }
             _ => Vec::new(),
         }
     }
 
-    pub(super) fn current(&self) -> &SourceLine {
+    pub(super) fn current(&self) -> &SourceLine<'a> {
         &self.index.lines()[self.line]
-    }
-
-    pub(super) fn raw_text(&self, start: usize, end: usize) -> String {
-        let span = self.index.source_span(self.source, start, end);
-        span.raw.text
     }
 }
 

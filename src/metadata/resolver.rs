@@ -1,8 +1,10 @@
+use super::index::{FingerprintMatches, NodeIds};
 use super::types::{
     ConflictedTarget, MetadataDocument, MetadataEntry, MetadataReconcileRequest,
     MetadataReconcileResult, TargetResolution, TargetResolutionKind, UnresolvedTarget,
 };
-use crate::{KmmDocument, KmmNode, TextFingerprint};
+use crate::{KmmDocument, KmmNode};
+use std::cell::LazyCell;
 
 pub struct MetadataResolver;
 
@@ -17,10 +19,23 @@ impl MetadataResolver {
         new_document: &KmmDocument,
         metadata: &MetadataDocument,
     ) -> Vec<TargetResolution> {
+        let mut current = NodeIds::new(new_document);
+        let mut previous = NodeIds::new(old_document);
+        let matches = LazyCell::new(|| FingerprintMatches::new(new_document, metadata));
         metadata
             .entries
             .iter()
-            .map(|entry| self.resolve_entry(old_document, new_document, entry))
+            .map(|entry| {
+                let id = &entry.target.node_id;
+                if current.contains(id) {
+                    return Self::resolved(entry);
+                }
+                match matches.candidates(&entry.target.text_fingerprint) {
+                    [node] => Self::moved(entry, node),
+                    [] => Self::unresolved(entry, previous.contains(id)),
+                    candidates => Self::conflict(entry, candidates),
+                }
+            })
             .collect()
     }
 
@@ -36,41 +51,11 @@ impl MetadataResolver {
         }
     }
 
-    fn resolve_entry(
-        &self,
-        old_document: &KmmDocument,
-        new_document: &KmmDocument,
-        entry: &MetadataEntry,
-    ) -> TargetResolution {
-        if let Some(node) = new_document.node_by_id(&entry.target.node_id) {
-            return Self::resolved(entry, node);
-        }
-        let candidates = self.find_by_fingerprint(new_document, &entry.target.text_fingerprint);
-        match candidates.as_slice() {
-            [node] => return Self::moved(entry, node),
-            [_, _, ..] => return Self::conflict(entry, &candidates),
-            [] => {}
-        }
-        Self::unresolved(old_document, entry)
-    }
-
-    fn find_by_fingerprint<'a>(
-        &self,
-        document: &'a KmmDocument,
-        fingerprint: &TextFingerprint,
-    ) -> Vec<&'a KmmNode> {
-        document
-            .nodes
-            .iter()
-            .filter(|node| &node.source.raw.fingerprint() == fingerprint)
-            .collect()
-    }
-
-    fn resolved(entry: &MetadataEntry, node: &KmmNode) -> TargetResolution {
+    fn resolved(entry: &MetadataEntry) -> TargetResolution {
         TargetResolution {
             key: entry.key.clone(),
             kind: TargetResolutionKind::Resolved {
-                node_id: node.id.clone(),
+                node_id: entry.target.node_id.clone(),
             },
         }
     }
@@ -96,8 +81,7 @@ impl MetadataResolver {
         }
     }
 
-    fn unresolved(old_document: &KmmDocument, entry: &MetadataEntry) -> TargetResolution {
-        let old_exists = old_document.node_by_id(&entry.target.node_id).is_some();
+    fn unresolved(entry: &MetadataEntry, old_exists: bool) -> TargetResolution {
         let reason = if old_exists {
             "target disappeared"
         } else {

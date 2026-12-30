@@ -23,7 +23,7 @@ pub struct RawSnippet {
     pub text: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct TextFingerprint {
     pub algorithm: String,
     pub value: String,

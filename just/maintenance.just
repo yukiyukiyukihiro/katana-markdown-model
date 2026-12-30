@@ -21,7 +21,4 @@ update:
 
 # List outdated dependency crates; requires cargo-outdated
 outdated:
-    @cp Cargo.toml Cargo.toml.bak
-    @sed -e '/^\[patch\.crates-io\]/,$d' Cargo.toml.bak > Cargo.toml
-    @{{CARGO}} outdated --workspace || (mv Cargo.toml.bak Cargo.toml && exit 1)
-    @mv Cargo.toml.bak Cargo.toml
+    {{CARGO}} outdated --workspace

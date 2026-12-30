@@ -5,6 +5,7 @@
 | Target | Responsibility | Blocking |
 | --- | --- | --- |
 | `just fmt-check` | Verify rustfmt output is committed | Yes |
+| `just file-length` | Enforce 200 lines per implementation file, including tests, workflows and hook YAML | Yes |
 | `just lint` | Run Clippy with zero warnings | Yes |
 | `just ast-lint` | Run shared AST lint through KAL | Yes |
 | `just test` | Run unit and integration tests | Yes |

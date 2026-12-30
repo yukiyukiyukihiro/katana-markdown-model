@@ -6,18 +6,13 @@ use super::list_syntax::list_marker;
 use crate::{KmmNode, KmmNodeKind, SourceSpan};
 
 pub(crate) struct BlockQuoteParser<'a> {
-    source: &'a str,
-    index: &'a LineIndex,
+    index: &'a LineIndex<'a>,
     span: &'a SourceSpan,
 }
 
 impl<'a> BlockQuoteParser<'a> {
-    pub(crate) fn new(source: &'a str, index: &'a LineIndex, span: &'a SourceSpan) -> Self {
-        Self {
-            source,
-            index,
-            span,
-        }
+    pub(crate) fn new(index: &'a LineIndex<'a>, span: &'a SourceSpan) -> Self {
+        Self { index, span }
     }
 
     pub(crate) fn children(&self) -> Vec<KmmNode> {
@@ -35,7 +30,7 @@ impl<'a> BlockQuoteParser<'a> {
                 offset = next;
                 continue;
             }
-            if list_marker(&lines[offset].text).is_some() {
+            if list_marker(lines[offset].text).is_some() {
                 let end = self.list_end(&lines, offset + 1);
                 children.push(self.list_child(&lines[offset..end], children.len()));
                 offset = end;
@@ -47,7 +42,7 @@ impl<'a> BlockQuoteParser<'a> {
         children
     }
 
-    fn quote_lines(&self) -> Vec<QuoteLine> {
+    fn quote_lines(&self) -> Vec<QuoteLine<'_>> {
         let mut lines = Vec::new();
         let mut offset = 0;
         for segment in self.span.raw.text.split_inclusive('\n') {
@@ -69,58 +64,34 @@ impl<'a> BlockQuoteParser<'a> {
     }
 
     fn paragraph_child(&self, line: &QuoteLine, ordinal: usize) -> KmmNode {
-        let span = self
-            .index
-            .source_span_for_byte_range(self.source, line.start, line.end);
-        let mut node = KmmNode::new(
-            KmmNodeKind::Paragraph,
-            &span.raw.text.clone(),
-            ordinal,
-            span,
-        );
-        node.children = InlineParser::nodes(&line.text, |start, end| {
-            self.index.source_span_for_byte_range(
-                self.source,
-                line.text_start + start,
-                line.text_start + end,
-            )
+        let span = self.index.source_span_for_byte_range(line.start, line.end);
+        let mut node = KmmNode::new(KmmNodeKind::Paragraph, ordinal, span);
+        node.children = InlineParser::nodes(line.text, |start, end| {
+            self.index
+                .source_span_for_byte_range(line.text_start + start, line.text_start + end)
         });
         node
     }
 
     fn code_child(&self, lines: &[QuoteLine], start: usize) -> (KmmNode, usize) {
-        let mut end = start + 1;
-        while end < lines.len() {
-            let text = lines[end].text.trim_start();
-            end += 1;
-            if text.starts_with("```") {
-                break;
-            }
-        }
+        let end = start + BlockParser::fence_len(lines[start..].iter().map(|line| line.text));
         let span = self.original_span(&lines[start..end]);
         let role = BlockParser::code_block_role(lines[start].text.trim_start());
-        let raw = span.raw.text.clone();
-        (
-            KmmNode::new(KmmNodeKind::CodeBlock(role), &raw, 0, span),
-            end,
-        )
+        (KmmNode::new(KmmNodeKind::CodeBlock(role), 0, span), end)
     }
 
     fn list_child(&self, lines: &[QuoteLine], ordinal: usize) -> KmmNode {
         let source_lines = lines
             .iter()
             .map(|line| SourceLine {
-                number: 0,
                 start: line.text_start,
                 end: line.end,
-                text: line.text.clone(),
+                text: line.text,
             })
             .collect::<Vec<SourceLine>>();
         let span = self.original_span(lines);
-        let raw = span.raw.text.clone();
         KmmNode::new(
-            KmmNodeKind::List(ListBlockParser::new(self.source, self.index).parse(&source_lines)),
-            &raw,
+            KmmNodeKind::List(ListBlockParser::new(self.index).parse(&source_lines)),
             ordinal,
             span,
         )
@@ -132,7 +103,7 @@ impl<'a> BlockQuoteParser<'a> {
             .position(|line| {
                 line.text.trim().is_empty()
                     || line.text.trim_start().starts_with("```")
-                    || !(list_marker(&line.text).is_some() || line.text.starts_with("  "))
+                    || !(list_marker(line.text).is_some() || line.text.starts_with("  "))
             })
             .map(|relative| start + relative)
             .unwrap_or(lines.len())
@@ -140,21 +111,20 @@ impl<'a> BlockQuoteParser<'a> {
 
     fn original_span(&self, lines: &[QuoteLine]) -> SourceSpan {
         self.index.source_span_for_byte_range(
-            self.source,
             lines.first().expect("quote child needs first line").start,
             lines.last().expect("quote child needs last line").end,
         )
     }
 }
 
-struct QuoteLine {
+struct QuoteLine<'a> {
     start: usize,
     end: usize,
     text_start: usize,
-    text: String,
+    text: &'a str,
 }
 
-fn quote_line(raw_line: &str, start: usize, end: usize) -> QuoteLine {
+fn quote_line(raw_line: &str, start: usize, end: usize) -> QuoteLine<'_> {
     let marker_start = raw_line.find('>').unwrap_or(0);
     let mut text_start = start + marker_start + 1;
     if raw_line[text_start - start..].starts_with(' ') {
@@ -164,6 +134,6 @@ fn quote_line(raw_line: &str, start: usize, end: usize) -> QuoteLine {
         start,
         end,
         text_start,
-        text: raw_line[text_start - start..].to_string(),
+        text: &raw_line[text_start - start..],
     }
 }

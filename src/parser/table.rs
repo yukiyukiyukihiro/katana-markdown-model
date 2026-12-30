@@ -1,4 +1,5 @@
 use crate::{SourceSpan, TableAlignment, TableCell, TableNode, TableRow};
+use std::ops::Range;
 
 pub(crate) struct TableParser;
 
@@ -17,8 +18,7 @@ impl TableParser {
         cell_span: impl Fn(usize, usize) -> SourceSpan,
     ) -> TableRow {
         TableRow {
-            cells: split_table_cell_ranges(line)
-                .into_iter()
+            cells: cell_ranges(line)
                 .map(|range| {
                     let text = line[range.start..range.end].trim().to_string();
                     TableCell {
@@ -30,47 +30,35 @@ impl TableParser {
         }
     }
 
+    pub(crate) fn is_row(line: &str) -> bool {
+        line.contains('|') && line.trim() != "|"
+    }
+
     pub(crate) fn table_separator(line: &str) -> bool {
-        split_table_cells(line)
-            .iter()
-            .all(|cell| cell.chars().all(|it| matches!(it, '-' | ':' | ' ')))
+        Self::is_row(line)
+            && cell_ranges(line).all(|range| {
+                let cell = line[range].trim();
+                let cell = cell.strip_prefix(':').unwrap_or(cell);
+                let rule = cell.strip_suffix(':').unwrap_or(cell);
+                !rule.is_empty() && rule.bytes().all(|ch| ch == b'-')
+            })
     }
 }
 
-struct CellRange {
-    start: usize,
-    end: usize,
-}
-
-fn split_table_cell_ranges(line: &str) -> Vec<CellRange> {
-    let content_start = usize::from(line.starts_with('|'));
-    let content_end = line
-        .strip_suffix('|')
-        .map(str::len)
-        .unwrap_or_else(|| line.len());
-    let mut ranges = Vec::new();
-    let mut start = content_start;
-    for (index, character) in line[content_start..content_end].char_indices() {
-        if character == '|' {
-            ranges.push(CellRange {
-                start,
-                end: content_start + index,
-            });
-            start = content_start + index + character.len_utf8();
-        }
-    }
-    ranges.push(CellRange {
-        start,
-        end: content_end,
-    });
-    ranges
-}
-
-fn split_table_cells(line: &str) -> Vec<String> {
-    split_table_cell_ranges(line)
-        .into_iter()
-        .map(|range| line[range.start..range.end].trim().to_string())
-        .collect()
+fn cell_ranges(line: &str) -> impl Iterator<Item = Range<usize>> {
+    let line = line.strip_suffix('\r').unwrap_or(line);
+    let mut start = line
+        .trim_start()
+        .strip_prefix('|')
+        .map_or(0, |rest| line.len() - rest.len());
+    let content = &line[start..];
+    let content = content.trim_end().strip_suffix('|').unwrap_or(content);
+    content.split('|').map(move |cell| {
+        let end = start + cell.len();
+        let range = start..end;
+        start = end + 1;
+        range
+    })
 }
 
 fn alignment(cell: &str) -> TableAlignment {

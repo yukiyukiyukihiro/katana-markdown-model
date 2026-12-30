@@ -7,39 +7,33 @@ use crate::{FootnoteDefinitionNode, KmmNodeKind};
 
 impl ParserCursor<'_> {
     pub(super) fn code_block(&mut self) -> KmmNodeKind {
-        let role = BlockParser::code_block_role(&self.current().text);
-        self.line += 1;
-        while self.line < self.index.lines().len() {
-            let text = self.current().text.trim_start().to_string();
-            self.line += 1;
-            if text.starts_with("```") {
-                break;
-            }
-        }
+        let role = BlockParser::code_block_role(self.current().text);
+        let lines = &self.index.lines()[self.line..];
+        self.line += BlockParser::fence_len(lines.iter().map(|line| line.text));
         KmmNodeKind::CodeBlock(role)
     }
 
     pub(super) fn html_block(&mut self) -> KmmNodeKind {
         let start = self.line;
-        self.line += 1;
-        while self.line < self.index.lines().len() && !self.html_closed(start, self.line) {
+        while self.line < self.index.lines().len() {
+            let text = self.current().text;
             self.line += 1;
+            if Self::html_closed(text) {
+                break;
+            }
         }
-        let raw = self.raw_text(start, self.line);
-        KmmNodeKind::HtmlBlock(BlockParser::html_role(&raw))
+        let raw = self.index.raw_lines(start, self.line);
+        KmmNodeKind::HtmlBlock(BlockParser::html_role(raw))
     }
 
     pub(super) fn table(&mut self) -> KmmNodeKind {
         let mut rows = Vec::new();
-        while self.line < self.index.lines().len() && self.current().text.contains('|') {
+        while self.line < self.index.lines().len() && TableParser::is_row(self.current().text) {
             let line = self.current();
             rows.push(TableParser::table_row(
-                &line.text,
+                line.text,
                 line.start,
-                |start, end| {
-                    self.index
-                        .source_span_for_byte_range(self.source, start, end)
-                },
+                |start, end| self.index.source_span_for_byte_range(start, end),
             ));
             self.line += 1;
         }
@@ -47,42 +41,39 @@ impl ParserCursor<'_> {
     }
 
     pub(super) fn block_quote(&mut self) -> KmmNodeKind {
-        let mut lines = Vec::new();
+        let label = BlockParser::alert_label(self.current().text);
         while self.line < self.index.lines().len()
             && self.current().text.trim_start().starts_with('>')
         {
-            lines.push(self.current().text.clone());
             self.line += 1;
         }
-        BlockParser::alert_label(&lines)
+        label
             .map(|label| KmmNodeKind::Alert { label })
             .unwrap_or(KmmNodeKind::BlockQuote)
     }
 
     pub(super) fn description_list(&mut self) -> KmmNodeKind {
-        let mut lines = Vec::new();
+        let mut items = Vec::new();
         while self.line + 1 < self.index.lines().len() && self.next_line_starts_description() {
-            lines.push(self.current().text.clone());
-            lines.push(self.index.lines()[self.line + 1].text.clone());
+            items.push(BlockParser::description_item(
+                self.current().text,
+                self.index.lines()[self.line + 1].text,
+            ));
             self.line += 2;
             self.skip_description_gap();
         }
-        KmmNodeKind::DescriptionList {
-            items: BlockParser::description_items(&lines),
-        }
+        KmmNodeKind::DescriptionList { items }
     }
 
     pub(super) fn list(&mut self) -> KmmNodeKind {
-        let mut lines = Vec::new();
-        while self.line < self.index.lines().len() {
-            let text = &self.current().text;
-            if !self.belongs_to_list_block(text) {
-                break;
-            }
-            lines.push(self.current().clone());
+        let start = self.line;
+        while self.line < self.index.lines().len()
+            && self.belongs_to_list_block(self.current().text)
+        {
             self.line += 1;
         }
-        KmmNodeKind::List(ListBlockParser::new(self.source, self.index).parse(&lines))
+        let lines = &self.index.lines()[start..self.line];
+        KmmNodeKind::List(ListBlockParser::new(self.index).parse(lines))
     }
 
     pub(super) fn paragraph(&mut self) -> KmmNodeKind {
@@ -101,8 +92,8 @@ impl ParserCursor<'_> {
 
     pub(super) fn is_table_start(&self) -> bool {
         self.line + 1 < self.index.lines().len()
-            && self.current().text.contains('|')
-            && TableParser::table_separator(&self.index.lines()[self.line + 1].text)
+            && TableParser::is_row(self.current().text)
+            && TableParser::table_separator(self.index.lines()[self.line + 1].text)
     }
 
     pub(super) fn is_description_start(&self) -> bool {
@@ -142,8 +133,7 @@ impl ParserCursor<'_> {
             .starts_with(':')
     }
 
-    fn html_closed(&self, start: usize, end: usize) -> bool {
-        let raw = self.raw_text(start, end);
+    fn html_closed(raw: &str) -> bool {
         raw.contains("</p>")
             || raw.contains("</h1>")
             || raw.contains("</details>")
