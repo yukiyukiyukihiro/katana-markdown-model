@@ -46,8 +46,8 @@ impl BlockParser {
         HtmlBlockRole::Generic
     }
 
-    pub(crate) fn alert_label(lines: &[String]) -> Option<String> {
-        let first = lines.first()?.trim_start_matches('>').trim();
+    pub(crate) fn alert_label(first: &str) -> Option<String> {
+        let first = first.trim_start_matches('>').trim();
         if let Some(label) = first.strip_prefix("[!").and_then(|it| it.strip_suffix(']')) {
             return Some(label.to_ascii_uppercase());
         }
@@ -59,19 +59,25 @@ impl BlockParser {
         .then_some(legacy)
     }
 
-    pub(crate) fn description_items(lines: &[String]) -> Vec<DescriptionItem> {
-        lines
-            .chunks(2)
-            .filter_map(|chunk| {
-                let term = chunk.first()?.trim().to_string();
-                let description = chunk
-                    .get(1)?
-                    .trim()
-                    .trim_start_matches(':')
-                    .trim()
-                    .to_string();
-                Some(DescriptionItem { term, description })
-            })
-            .collect()
+    pub(crate) fn description_item(term: &str, description: &str) -> DescriptionItem {
+        DescriptionItem {
+            term: term.trim().to_string(),
+            description: description
+                .trim()
+                .trim_start_matches(':')
+                .trim()
+                .to_string(),
+        }
+    }
+
+    pub(crate) fn fence_len<'a>(lines: impl Iterator<Item = &'a str>) -> usize {
+        let mut length = 1;
+        for text in lines.skip(1) {
+            length += 1;
+            if text.trim_start().starts_with("```") {
+                break;
+            }
+        }
+        length
     }
 }

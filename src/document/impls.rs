@@ -15,14 +15,9 @@ impl KmmDocument {
 }
 
 impl KmmNode {
-    pub(crate) fn new(
-        kind: KmmNodeKind,
-        raw: &str,
-        ordinal: usize,
-        source: crate::SourceSpan,
-    ) -> Self {
+    pub(crate) fn new(kind: KmmNodeKind, ordinal: usize, source: crate::SourceSpan) -> Self {
         Self {
-            id: KmmNodeId::from_parts(&kind, raw, ordinal),
+            id: KmmNodeId::from_parts(&kind, &source.raw.text, ordinal),
             kind,
             source,
             children: Vec::new(),

@@ -130,7 +130,7 @@ impl<'a> InlineScanner<'a> {
             .and_modify(|it| *it += 1)
             .or_insert(0);
         self.offset = end;
-        KmmNode::new(kind, &source.raw.text.clone(), ordinal, source)
+        KmmNode::new(kind, ordinal, source)
     }
 }
 

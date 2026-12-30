@@ -41,7 +41,7 @@ fn ordered_value(digits: &str) -> Option<usize> {
 pub(super) fn next_item_offset(lines: &[SourceLine], start: usize, base_indent: usize) -> usize {
     lines[start..]
         .iter()
-        .position(|line| list_marker(&line.text).is_some_and(|marker| marker.indent == base_indent))
+        .position(|line| list_marker(line.text).is_some_and(|marker| marker.indent == base_indent))
         .map(|relative| start + relative)
         .unwrap_or(lines.len())
 }
@@ -56,8 +56,8 @@ pub(super) fn nested_list_end(
         .iter()
         .position(|line| {
             line.text.trim().is_empty()
-                || list_marker(&line.text).is_some_and(|marker| marker.indent < nested_indent)
-                || leading_spaces(&line.text) <= base_indent
+                || list_marker(line.text).is_some_and(|marker| marker.indent < nested_indent)
+                || leading_spaces(line.text) <= base_indent
         })
         .map(|relative| start + relative)
         .unwrap_or(lines.len())

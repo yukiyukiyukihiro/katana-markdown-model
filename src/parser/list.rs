@@ -7,13 +7,12 @@ use super::list_syntax::{
 use crate::{KmmNode, KmmNodeKind, ListItemNode, ListNode, SourceSpan};
 
 pub(crate) struct ListBlockParser<'a> {
-    source: &'a str,
-    index: &'a LineIndex,
+    index: &'a LineIndex<'a>,
 }
 
 impl<'a> ListBlockParser<'a> {
-    pub(crate) fn new(source: &'a str, index: &'a LineIndex) -> Self {
-        Self { source, index }
+    pub(crate) fn new(index: &'a LineIndex<'a>) -> Self {
+        Self { index }
     }
 
     pub(crate) fn parse(&self, lines: &[SourceLine]) -> ListNode {
@@ -29,13 +28,13 @@ impl<'a> ListBlockParser<'a> {
     }
 
     fn items(&self, lines: &[SourceLine]) -> Vec<ListItemNode> {
-        let Some(base_marker) = lines.first().and_then(|line| list_marker(&line.text)) else {
+        let Some(base_marker) = lines.first().and_then(|line| list_marker(line.text)) else {
             return Vec::new();
         };
         let mut items = Vec::new();
         let mut offset = 0;
         while offset < lines.len() {
-            let Some(marker) = list_marker(&lines[offset].text) else {
+            let Some(marker) = list_marker(lines[offset].text) else {
                 offset += 1;
                 continue;
             };
@@ -54,24 +53,20 @@ impl<'a> ListBlockParser<'a> {
         let first = &lines[0];
         let (task, body_start) = task_and_body(&first.text[marker.body_start..]);
         let body_offset = marker.body_start + body_start;
-        let body_text = first.text[body_offset..].to_string();
         ListItemNode {
             marker: marker.marker.to_owned(),
             ordered_number: marker.ordered_number,
             task_marker: task,
-            body: self.inline_body(first, body_offset, &body_text),
+            body: self.inline_body(first, body_offset),
             children: self.children(&lines[1..], marker.indent),
             source: self.line_span(lines),
         }
     }
 
-    fn inline_body(&self, line: &SourceLine, offset: usize, text: &str) -> Vec<KmmNode> {
-        InlineParser::nodes(text, |start, end| {
-            self.index.source_span_for_byte_range(
-                self.source,
-                line.start + offset + start,
-                line.start + offset + end,
-            )
+    fn inline_body(&self, line: &SourceLine, offset: usize) -> Vec<KmmNode> {
+        InlineParser::nodes(&line.text[offset..], |start, end| {
+            self.index
+                .source_span_for_byte_range(line.start + offset + start, line.start + offset + end)
         })
     }
 
@@ -90,7 +85,7 @@ impl<'a> ListBlockParser<'a> {
                 offset = next;
                 continue;
             }
-            if let Some(marker) = list_marker(&lines[offset].text)
+            if let Some(marker) = list_marker(lines[offset].text)
                 && marker.indent > base_indent
             {
                 let end = nested_list_end(lines, offset + 1, marker.indent, base_indent);
@@ -104,32 +99,19 @@ impl<'a> ListBlockParser<'a> {
     }
 
     fn code_child(&self, lines: &[SourceLine], start: usize) -> (KmmNode, usize) {
-        let mut end = start + 1;
-        while end < lines.len() {
-            let text = lines[end].text.trim_start();
-            end += 1;
-            if text.starts_with("```") {
-                break;
-            }
-        }
+        let end = start + BlockParser::fence_len(lines[start..].iter().map(|line| line.text));
         let span = self.line_span(&lines[start..end]);
         let role = BlockParser::code_block_role(lines[start].text.trim_start());
-        let raw = span.raw.text.clone();
-        (
-            KmmNode::new(KmmNodeKind::CodeBlock(role), &raw, 0, span),
-            end,
-        )
+        (KmmNode::new(KmmNodeKind::CodeBlock(role), 0, span), end)
     }
 
     fn list_child(&self, lines: &[SourceLine], ordinal: usize) -> KmmNode {
         let span = self.line_span(lines);
-        let raw = span.raw.text.clone();
-        KmmNode::new(KmmNodeKind::List(self.parse(lines)), &raw, ordinal, span)
+        KmmNode::new(KmmNodeKind::List(self.parse(lines)), ordinal, span)
     }
 
     fn line_span(&self, lines: &[SourceLine]) -> SourceSpan {
         self.index.source_span_for_byte_range(
-            self.source,
             lines.first().expect("line span needs first line").start,
             lines.last().expect("line span needs last line").end,
         )
