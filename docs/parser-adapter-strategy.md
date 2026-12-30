@@ -32,6 +32,14 @@ KMM public APIs return only KMM-owned DTOs.
 - inline math is not modeled by a dedicated DTO, but remains in paragraph raw snippets
 - Unicode emoji and shortcode emoji are preserved in KMM nodes
 
+## Current contract
+
+The [v0.2.0 DTO specification](../openspec/specs/kmm-v0-2-0-kdv-export-dtos/spec.md)
+adds dedicated footnote and math nodes to the original contract.
+Table recognition requires a nonempty alignment rule in every separator cell.
+A blank line or a lone pipe cannot start a table. A lone pipe after a table
+is preserved as a separate paragraph. See the [source mapping and metadata checks](maintenance-2026-12-30.md).
+
 ## Parser Candidate Evaluation
 
 KMM does not currently adopt third-party parsers such as Comrak, pulldown-cmark, or markdown-rs.
@@ -51,6 +59,7 @@ Before replacing the parser engine, run:
 ```bash
 cd /Users/hiroyuki_furuno/works/private/katana-markdown-model
 cargo test --test parser_adapter_contract --locked
+cargo test --test parser_boundaries --locked
 cargo test --test canonical_fixtures --locked
 just check
 ```
