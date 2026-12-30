@@ -5,6 +5,9 @@ use katana_markdown_model::{
 use serde_json::json;
 use std::path::PathBuf;
 
+#[path = "metadata_resolution/batch.rs"]
+mod batch;
+
 #[test]
 fn resolves_metadata_target_by_stable_node_id() {
     let document = sample_document("# Title\n\nBody text\n");
