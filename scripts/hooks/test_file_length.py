@@ -41,19 +41,26 @@ class FileLengthTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             subprocess.run(["git", "init", "-q"], cwd=root, check=True)
-            for name in ["tests/fixture.rs", "scripts/verify.sh", "tools/manual.js"]:
+            names = [
+                "tests/fixture.rs", "scripts/verify.sh", "tools/manual.js",
+                ".github/workflows/fixture.yml", ".github/workflows/other.yaml", "lefthook.yml",
+            ]
+            for name in names:
                 file = root / name
-                file.parent.mkdir()
+                file.parent.mkdir(parents=True, exist_ok=True)
                 file.write_text("x\n" * 201)
             result = subprocess.run([sys.executable, str(GUARD), "--all"], cwd=root, capture_output=True, text=True)
             self.assertEqual(result.returncode, 1)
-            self.assertEqual(result.stderr.count("201 lines"), 3)
+            for name in names:
+                self.assertIn(f"{name}: 201 lines", result.stderr)
 
     def test_exact_limit_passes(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             subprocess.run(["git", "init", "-q"], cwd=root, check=True)
             (root / "exact.py").write_text("x\n" * 200)
+            (root / ".github" / "workflows").mkdir(parents=True)
+            (root / ".github" / "workflows" / "exact.yml").write_text("x\n" * 200)
             result = subprocess.run([sys.executable, str(GUARD), "--all"], cwd=root)
             self.assertEqual(result.returncode, 0)
 
